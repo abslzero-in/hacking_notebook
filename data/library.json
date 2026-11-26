@@ -743,6 +743,231 @@
           "result": "I understand the mechanism but haven't captured a successful root identity from the actual scheduled execution."
         }
       ]
+    },
+    {
+      "id": "tryhackme-windowsloggingforsoc",
+      "title": "Windows Logging for SOC",
+      "platform": "TryHackMe",
+      "date": "2026-11-27",
+      "difficulty": "Not recorded",
+      "category": "SOC / Windows forensics",
+      "status": "Completed (guided)",
+      "independence": "Completed with guided explanations and hands-on Event Viewer investigation",
+      "tags": [
+        "Windows Event Viewer",
+        "Sysmon",
+        "XPath",
+        "RDP",
+        "SID",
+        "NTFS ADS",
+        "DNS",
+        "PowerShell",
+        "Persistence"
+      ],
+      "summary": "I investigated saved Windows Security and Sysmon logs, correlated account and group changes, traced a suspicious browser download to its origin, identified execution and potential Startup persistence, and examined DNS and PowerShell history evidence.",
+      "attackPath": [
+        {
+          "title": "Connect and open saved logs",
+          "detail": "I accessed the training Windows VM over RDP and investigated Practice-Security and Practice-Sysmon EVTX files rather than assuming they were live machine logs."
+        },
+        {
+          "title": "Investigate remote logon",
+          "detail": "I filtered successful logons using Security event 4624 and LogonType 10. I corrected my XPath syntax to use and and named Data elements."
+        },
+        {
+          "title": "Investigate account creation and group membership",
+          "detail": "I identified svc_sysrestore as the created account from the accepted lab answer. I examined 4732 events, including Backup Operators, and learned to correlate MemberSid with the TargetSid in event 4720."
+        },
+        {
+          "title": "Trace browser download",
+          "detail": "I inspected Sysmon 11 and 15 and found Chrome activity associated with ckjg.exe in Sarah's Downloads directory. One Zone.Identifier event had only ZoneId=3; a subsequent event contained HostUrl."
+        },
+        {
+          "title": "Identify execution and possible persistence",
+          "detail": "The downloaded executable appeared as the responsible Image in a file creation event under PID 1460, creating DeleteApp.url in the user's Startup directory."
+        },
+        {
+          "title": "Investigate DNS",
+          "detail": "I found DNS queries associated with PID 1460: one returned status 9003, another returned 0. I learned these do not establish a C2 connection."
+        },
+        {
+          "title": "Inspect PowerShell history",
+          "detail": "I opened Administrator's ConsoleHost_history.txt and learned that its creation timestamp, rather than the modified timestamp or command text, was the lab's intended clue. The actual creation date was not retained."
+        }
+      ],
+      "methodology": "## My approach\nI treated the saved event files as evidence, filtered by event IDs, inspected XML fields and correlated identifiers. I initially expected a direct download event, but learned that file creation is an observable disk operation rather than proof of a network transfer. I compared successive stream records until I found a download URL. I then followed the executable's activity and distinguished DNS resolution from a confirmed network connection.\n\nI also checked why the account and downloaded file were missing from the live VM. Saved logs can originate from a different machine or simulated scenario; the current endpoint is not necessarily the source.",
+      "recon": [
+        {
+          "title": "Security log XPath",
+          "detail": "I used named EventData fields; XPath uses and rather than &&.",
+          "commands": [
+            {
+              "label": "Successful RemoteInteractive logons",
+              "code": "*[System[EventID=4624] and EventData[Data[@Name='LogonType']='10']]"
+            }
+          ]
+        },
+        {
+          "title": "Account and group correlation",
+          "detail": "Event 4720 records account creation, and 4732 records local group member additions. The selected Backup Operators record showed Member Account Name as '-' and a SID ending in 1013. The full SID match and second group were not retained in my notes.",
+          "commands": [
+            {
+              "label": "Account creation",
+              "code": "*[System[EventID=4720]]"
+            },
+            {
+              "label": "Local group additions",
+              "code": "*[System[EventID=4732]]"
+            }
+          ]
+        },
+        {
+          "title": "Browser file and stream evidence",
+          "detail": "Chrome PID 4600 was associated with C:\\Users\\sarah.miller\\Downloads\\ckjg.exe. The Zone.Identifier stream at 16:07:38.112 UTC contained ZoneId=3; at 16:07:38.120 UTC it also contained HostUrl=http://gettsveriff[.]com/bgj3/ckjg.exe (defanged).",
+          "commands": [
+            {
+              "label": "File creation and stream events",
+              "code": "*[System[EventID=11 or EventID=15]]"
+            }
+          ]
+        },
+        {
+          "title": "Startup file creation",
+          "detail": "At 2025-05-18 16:08:46.604 UTC, PID 1460 with Image ckjg.exe created C:\\Users\\sarah.miller\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\DeleteApp.url. The shortcut contents were not retained."
+        },
+        {
+          "title": "DNS activity",
+          "detail": "PID 1460 queried fshjaifhajfa[.]click (9003, NXDOMAIN) and hkfasfsafg[.]click (0, successful resolution). I did not retain QueryResults or a matching network connection.",
+          "commands": [
+            {
+              "label": "DNS queries for observed PID",
+              "code": "*[System[EventID=22] and EventData[Data[@Name='ProcessId']='1460']]"
+            }
+          ]
+        },
+        {
+          "title": "PowerShell history",
+          "detail": "I inspected the history file and saw Get-ComputerInfo as its first visible command. My own later command was appended to the history, demonstrating why LastWriteTime changes.",
+          "commands": [
+            {
+              "label": "Inspect history timestamps (guided query)",
+              "code": "Get-Item (Get-PSReadLineOption).HistorySavePath | Select-Object CreationTime, LastWriteTime, LastAccessTime"
+            }
+          ]
+        }
+      ],
+      "findings": [
+        {
+          "title": "Suspicious account and privileged group changes",
+          "evidence": "The lab accepted svc_sysrestore as the newly created account; I observed a Backup Operators membership event.",
+          "rootCause": "The scenario suggests unauthorized account creation and group assignment; the initial access cause and exact SID correlation were not retained.",
+          "impact": "Privileged membership may enable unauthorized access to protected data.",
+          "remediation": "Review account creation, remove unauthorized memberships and investigate the originating session.",
+          "validation": "Correlate 4624, 4720 and 4732 using SID, logon ID and host; verify all affected groups."
+        },
+        {
+          "title": "Suspicious download and execution",
+          "evidence": "Chrome file-stream metadata identified the executable and source URL; the same executable later appeared as the Image creating a Startup file.",
+          "rootCause": "A browser-delivered executable ran under the user's account in the recorded scenario.",
+          "impact": "Execution of untrusted code; further impact unconfirmed.",
+          "remediation": "Isolate the affected endpoint if appropriate, preserve evidence, investigate the executable hash and scope related activity.",
+          "validation": "Correlate Sysmon 1, 11 and 15 using process GUID, path and timestamps."
+        },
+        {
+          "title": "Potential Startup persistence",
+          "evidence": "ckjg.exe created DeleteApp.url under the user's Startup directory.",
+          "rootCause": "User Startup folders can contain automatically processed shortcuts.",
+          "impact": "Potential recurring activation at logon; actual activation is unconfirmed.",
+          "remediation": "Preserve and inspect the shortcut safely, remove unauthorized persistence and review related changes.",
+          "validation": "Inspect shortcut target and subsequent logon/process evidence; map to ATT&CK T1547.001."
+        },
+        {
+          "title": "Suspicious DNS activity",
+          "evidence": "Two unusual domains were queried by PID 1460; one failed and one resolved.",
+          "rootCause": "The executable attempted hostname resolution; purpose not established.",
+          "impact": "Possible external communication or C2, not confirmed.",
+          "remediation": "Investigate DNS, endpoint and proxy telemetry; block confirmed malicious indicators according to policy.",
+          "validation": "Correlate DNS results with Sysmon 3 and other network telemetry using ProcessGuid."
+        }
+      ],
+      "learnings": [
+        "I can filter Windows Security events with XPath and named Data attributes.",
+        "I understand event 4624 and LogonType 10, account creation 4720 and local group addition 4732.",
+        "I distinguish Subject (actor), Member (added account) and Group (destination).",
+        "I learned that Sysmon 11 records file creation/overwrite, not download intent, and 15 may capture Zone.Identifier metadata.",
+        "I understand ZoneId=3 identifies the Internet zone, while HostUrl supplies origin evidence when present.",
+        "I distinguish DNS resolution, network connection, C2 and exfiltration.",
+        "I prefer ProcessGuid to PID alone for correlation because PIDs can be reused.",
+        "I understand that saved EVTX files need not describe the current VM.",
+        "I learned PSReadLine history normally lacks per-command timestamps and file creation time is only a clue."
+      ],
+      "difficulties": [
+        "I initially used && and treated LogonType as a direct XML element.",
+        "I needed guidance to resolve a group member by SID when its account name was missing.",
+        "I initially confused file creation with downloading and expected ZoneId alone to reveal a URL.",
+        "I looked for historical users and files on the live lab VM before recognizing the offline evidence boundary.",
+        "I needed the file-properties hint for the PowerShell history question.",
+        "The second group, final history creation date, process creation output and successful network connection evidence were not retained."
+      ],
+      "report": "## Result\nI completed the Windows Logging for SOC room with guidance. I investigated Windows authentication and account-management events, then reconstructed a suspicious browser download and executable activity from saved Sysmon records. I observed a Startup shortcut creation and two DNS queries, but I cannot claim confirmed persistence activation or C2.\n\n## What I would improve\nI want to write XPath filters without help, correlate SIDs and ProcessGuids systematically, and record the exact evidence for every answer before closing the lab. I will avoid treating a file creation timestamp as definitive proof of the first PowerShell command. The download URL and DNS indicators are defanged for safe publication.",
+      "references": [
+        {
+          "label": "TryHackMe Windows Logging for SOC",
+          "url": "https://tryhackme.com/room/windowsloggingforsoc"
+        },
+        {
+          "label": "Microsoft Sysmon",
+          "url": "https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon"
+        },
+        {
+          "label": "MITRE ATT&CK Startup Folder",
+          "url": "https://attack.mitre.org/techniques/T1547/001/"
+        }
+      ],
+      "decisions": [
+        {
+          "signal": "Successful RDP logons were mixed with other events.",
+          "question": "How can I isolate RemoteInteractive sessions?",
+          "decision": "Filter 4624 with LogonType 10.",
+          "reason": "The event ID identifies logon success and the logon type narrows the mechanism.",
+          "result": "I corrected my XPath expression with guidance."
+        },
+        {
+          "signal": "4732 showed a SID but no member name.",
+          "question": "How do I identify the account?",
+          "decision": "Use the account-creation event's SID as a correlation key.",
+          "reason": "A SID identifies an account even if its display name cannot be resolved.",
+          "result": "I learned the method; full matching evidence was not retained."
+        },
+        {
+          "signal": "The first stream record contained only ZoneId=3.",
+          "question": "Where is the download URL?",
+          "decision": "Inspect additional event 15 records for the same file.",
+          "reason": "The stream may be updated in multiple writes.",
+          "result": "I found HostUrl in a record eight milliseconds later."
+        },
+        {
+          "signal": "The executable created a Startup shortcut.",
+          "question": "Does this prove persistence?",
+          "decision": "Identify the path and treat activation as a hypothesis.",
+          "reason": "Creating a shortcut does not prove it ran at a later logon.",
+          "result": "Potential Startup persistence identified."
+        },
+        {
+          "signal": "DNS queries returned different status values.",
+          "question": "Did the executable reach a C2 server?",
+          "decision": "Distinguish resolution from actual network traffic.",
+          "reason": "Successful DNS lookup does not prove a connection.",
+          "result": "One failed and one succeeded; C2 unconfirmed."
+        },
+        {
+          "signal": "The history text had no command timestamps.",
+          "question": "How can I answer the first-command date question?",
+          "decision": "Use the history file creation date as the lab clue.",
+          "reason": "The modified date reflected my own commands.",
+          "result": "I completed the room; exact date not retained."
+        }
+      ]
     }
   ],
   "guides": [
@@ -2018,6 +2243,130 @@
       "tools": [
         "tool-curl",
         "tool-python-http-server"
+      ]
+    },
+    {
+      "id": "tool-event-viewer",
+      "title": "Windows Event Viewer / XPath",
+      "category": "Tools",
+      "kind": "tools",
+      "date": "2026-11-27",
+      "summary": "Inspect saved and live Windows logs and filter events.",
+      "content": "I open saved EVTX files, inspect General and Details/XML views, and use Filter Current Log. XPath uses named Data fields, for example `*[System[EventID=4624] and EventData[Data[@Name='LogonType']='10']]`. Saved logs need not originate on my current machine.",
+      "sourceLabs": [
+        "tryhackme-windowsloggingforsoc"
+      ],
+      "tags": [
+        "Windows",
+        "XPath",
+        "EVTX"
+      ]
+    },
+    {
+      "id": "tool-sysmon",
+      "title": "Sysmon",
+      "category": "Tools",
+      "kind": "tools",
+      "date": "2026-11-27",
+      "summary": "Endpoint telemetry for process, file and DNS investigations.",
+      "content": "I use event 1 for process creation, 3 for network connections when enabled, 11 for file creation/overwrite, 15 for named streams and 22 for DNS queries. I correlate ProcessGuid and timestamps rather than relying only on reusable PIDs.",
+      "sourceLabs": [
+        "tryhackme-windowsloggingforsoc"
+      ],
+      "tags": [
+        "Sysmon",
+        "endpoint telemetry"
+      ]
+    },
+    {
+      "id": "foundation-windows-security-events",
+      "title": "Windows Security events and SID correlation",
+      "category": "Fundamentals",
+      "kind": "fundamentals",
+      "date": "2026-11-27",
+      "summary": "Correlate logons, account creation and group membership.",
+      "content": "I use 4624 with LogonType 10 for successful RemoteInteractive logons, 4720 for account creation, and 4732 for local group additions. Subject identifies the actor, Member the added account, and Group the destination. MemberSid can be compared with TargetSid in 4720 when the name is unavailable.",
+      "sourceLabs": [
+        "tryhackme-windowsloggingforsoc"
+      ],
+      "tags": [
+        "SID",
+        "RDP",
+        "Windows"
+      ]
+    },
+    {
+      "id": "foundation-ntfs-ads",
+      "title": "NTFS alternate data streams and Mark of the Web",
+      "category": "Fundamentals",
+      "kind": "fundamentals",
+      "date": "2026-11-27",
+      "summary": "Inspect download-origin metadata without confusing it with file contents.",
+      "content": "I inspect Sysmon event 15 for a filename ending in `:Zone.Identifier`. ZoneId=3 indicates the Internet zone; HostUrl and ReferrerUrl may be present. Multiple events may capture different versions of the stream. ZoneId alone cannot reveal a URL.",
+      "sourceLabs": [
+        "tryhackme-windowsloggingforsoc"
+      ],
+      "tags": [
+        "NTFS",
+        "ADS",
+        "downloads"
+      ]
+    },
+    {
+      "id": "foundation-powershell-history",
+      "title": "PowerShell PSReadLine history",
+      "category": "Fundamentals",
+      "kind": "fundamentals",
+      "date": "2026-11-27",
+      "summary": "Understand command history and its timestamp limitations.",
+      "content": "I inspect ConsoleHost_history.txt in the user's PSReadLine directory. Command text normally has no individual timestamps. CreationTime is a clue, LastWriteTime changes as commands are appended, and neither proves when a specific command ran. I can use `Get-Item (Get-PSReadLineOption).HistorySavePath` to inspect metadata.",
+      "sourceLabs": [
+        "tryhackme-windowsloggingforsoc"
+      ],
+      "tags": [
+        "PowerShell",
+        "PSReadLine"
+      ]
+    },
+    {
+      "id": "method-windows-event-correlation",
+      "title": "Windows SOC event correlation",
+      "category": "Methodology",
+      "kind": "methodology",
+      "date": "2026-11-27",
+      "summary": "Build a defensible timeline from endpoint evidence.",
+      "content": "I correlate account changes by SID and session identifiers, and executable activity by ProcessGuid, path and time. I separate file creation from download, DNS from network connections, and persistence artifacts from confirmed activation. I record missing evidence and distinguish historical saved logs from live endpoint state.",
+      "sourceLabs": [
+        "tryhackme-windowsloggingforsoc"
+      ],
+      "tags": [
+        "SOC",
+        "triage",
+        "correlation"
+      ]
+    },
+    {
+      "id": "attack-windows-startup-shortcut",
+      "title": "Windows Startup folder shortcut persistence",
+      "category": "Attack points",
+      "kind": "attack-points",
+      "date": "2026-11-27",
+      "summary": "A suspicious executable created a shortcut in the user's Startup folder.",
+      "content": "I observed ckjg.exe create DeleteApp.url under Sarah's Startup directory. This suggests ATT&CK T1547.001, but I did not retain the shortcut target or subsequent activation evidence.",
+      "sourceLabs": [
+        "tryhackme-windowsloggingforsoc"
+      ],
+      "tags": [
+        "Windows",
+        "persistence"
+      ],
+      "recognition": "Unexpected shortcut created in a user Startup directory by a suspicious downloaded executable.",
+      "conditions": "Shortcut must be processed at logon and its target must be reachable or executable.",
+      "validation": "File creation observed; shortcut contents and activation unverified.",
+      "impact": "Potential repeated execution or external resource access at user logon.",
+      "tools": [
+        "tool-sysmon",
+        "tool-event-viewer"
       ]
     }
   ]
