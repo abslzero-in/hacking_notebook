@@ -1,8 +1,8 @@
 # Hacking Notebook
 
-This is **my personal penetration-testing notebook**. I use it to record labs I complete, document my decisions, and keep the techniques, services, tools and attack points I have actually worked with.
+This is **my personal cybersecurity notebook**, covering penetration testing and SOC investigations. I use it to record labs I complete, document my decisions, and keep the techniques, services, tools and attack points I have actually worked with.
 
-I am preparing for practical penetration testing, including CPENT. I want this notebook to show not just *what* I did, but *why* I investigated a particular service, how I tested a hypothesis and what I still need to practice.
+I am preparing for SOC analyst work and practical penetration testing, including CPENT. I want this notebook to show not just *what* I did, but *why* I investigated a particular service, how I tested a hypothesis and what I still need to practice.
 
 ## What's inside
 
@@ -13,7 +13,7 @@ I am preparing for practical penetration testing, including CPENT. I want this n
 - **Attack points:** Actual weaknesses I investigated, such as executable file uploads, ProFTPD `mod_copy`, unexpected SUID permissions and PATH hijacking. These are distinct from tools used for enumeration.
 - **Lab chains:** The sequence in which I combined findings during a specific lab.
 
-At present the notebook covers **Vulnversity**, **Kenobi** and **Overpass**. In Overpass, I independently investigated the login JavaScript and authenticated over SSH with an exposed key after recovering its encryption passphrase; the root cron exploitation path was explored with guidance and a final root-shell result has not yet been recorded. I do not mark any lab as independently mastered without evidence, and I note missing outputs instead of claiming verification.
+At present the notebook covers **Vulnversity**, **Kenobi**, **Overpass**, **Windows Logging for SOC** and **Windows Threat Detection 1**. The Windows labs document my guided event-log investigations and my independently described USB propagation analysis. In Overpass, I independently investigated the login JavaScript and authenticated over SSH with an exposed key after recovering its encryption passphrase; the root cron exploitation path was explored with guidance and a final root-shell result has not yet been recorded. I do not mark any lab as independently mastered without evidence, and I note missing outputs instead of claiming verification.
 
 ## My rule for updates
 
