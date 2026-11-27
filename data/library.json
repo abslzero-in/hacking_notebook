@@ -968,6 +968,162 @@
           "result": "I completed the room; exact date not retained."
         }
       ]
+    },
+    {
+      "id": "tryhackme-windowsthreatdetection1",
+      "title": "Windows Threat Detection 1",
+      "platform": "TryHackMe",
+      "date": "2026-11-28",
+      "difficulty": "Not recorded",
+      "category": "SOC / Windows threat detection",
+      "status": "Completed (guided)",
+      "independence": "Guided RDP and phishing concepts; USB investigation independently described, not independently verified",
+      "tags": [
+        "SOC",
+        "RDP",
+        "NLA",
+        "Phishing",
+        "Sysmon",
+        "Event Viewer",
+        "Mark of the Web",
+        "USB",
+        "Process correlation"
+      ],
+      "summary": "I investigated RDP authentication, traced a downloaded archive through extraction and executable launch, and reconstructed a USB malware propagation chain from process and file events.",
+      "attackPath": [
+        {
+          "title": "Differentiate network and interactive logons",
+          "detail": "I compared Security 4624 logon types 3 and 10 and asked why the network logon contained the workstation name while the interactive record did not."
+        },
+        {
+          "title": "Trace archive download",
+          "detail": "At 18:58:28.756 UTC on 2025-05-20, Sysmon 15 showed Edge PID 1316 writing top-cats.zip:Zone.Identifier in Administrator's Downloads directory. HostUrl identified the lab download URL."
+        },
+        {
+          "title": "Identify extracted executable",
+          "detail": "At 18:58:43.834 UTC, Sysmon 11 showed Explorer PID 2788 creating C:\\Users\\Administrator\\Pictures\\best-cat.jpg.exe."
+        },
+        {
+          "title": "Connect extracted file to source archive",
+          "detail": "Sysmon 15 at 18:58:44.037 and 18:58:44.068 UTC recorded the executable's Zone.Identifier. The latter contained ReferrerUrl=C:\\Users\\Administrator\\Downloads\\top-cats.zip."
+        },
+        {
+          "title": "Verify suspicious process creation",
+          "detail": "At 18:59:06.910 UTC, Sysmon 1 showed best-cat.jpg.exe as Image with PID 5484. This established process creation, not malicious intent on its own."
+        },
+        {
+          "title": "Trace USB propagation",
+          "detail": "In the USB case I followed a process creation, a file creation by that process dropping update.exe, a subsequent process creation for update.exe, and file creation on another USB drive. I reported completion; the precise paths and identifiers were not retained."
+        }
+      ],
+      "decisions": [
+        {
+          "signal": "RDP successful logons included Type 3 and Type 10.",
+          "question": "Why do two logons appear, and why is the workstation name missing in one?",
+          "decision": "I distinguished network authentication from remote interactive logon and examined authentication context.",
+          "reason": "NLA may authenticate before an interactive session is created; the workstation field depends on what the authentication components provide.",
+          "result": "I understood that a successful Type 3 is not proof of RDP and a failed NLA check prevents the interactive stage."
+        },
+        {
+          "signal": "Paint opened a PNG in Pictures.",
+          "question": "Does this establish where the ZIP was extracted?",
+          "decision": "With guidance I examined Sysmon 11 and 15 for actual file creation and origin metadata.",
+          "reason": "Opening an existing file does not prove its extraction location.",
+          "result": "Explorer created best-cat.jpg.exe in Pictures and ReferrerUrl linked it to top-cats.zip."
+        },
+        {
+          "signal": "Two Event 15 records referenced the same stream.",
+          "question": "Why do the records differ?",
+          "decision": "I compared their timestamps and Contents.",
+          "reason": "Successive records can show different versions of stream metadata.",
+          "result": "The second record contained the source archive; exact internal write sequence remains unverified."
+        },
+        {
+          "signal": "Event 1 listed the suspicious EXE as Image after extraction.",
+          "question": "Does malware have to create a process?",
+          "decision": "I treated this as standalone executable launch, rather than malware detection by event ID.",
+          "reason": "A new process is normally created when an EXE launches, but malicious code can also run in an existing process or kernel context.",
+          "result": "I identified PID 5484 and understood the difference between file creation and execution."
+        },
+        {
+          "signal": "A USB-origin process created update.exe, which appeared in a later process creation event.",
+          "question": "How did the malware reach another USB?",
+          "decision": "I independently described following the responsible process through file creation, execution and a write to another drive.",
+          "reason": "Image identifies the actor and TargetFilename identifies the destination in Event 11; chronology and process identity link related actions.",
+          "result": "I inferred USB propagation. Exact drive letters, paths and GUIDs were not retained for verification."
+        }
+      ],
+      "methodology": "## My approach\nI investigated saved Windows Security and Sysmon logs in Event Viewer. I compared the event IDs and their named fields rather than treating every event containing a suspicious filename as an execution. I used the file path, responsible process and chronology to build a chain. In the phishing case I initially relied on Paint opening a picture, then used file creation and Zone.Identifier evidence with guidance to identify the extraction destination.\n\nIn the USB case I applied the same reasoning to follow a process dropping another executable, its subsequent launch and creation of a file on another removable drive. I want to verify future chains using ProcessGuid, parent fields and exact paths rather than relying on filename or time alone.",
+      "recon": [
+        {
+          "title": "RDP Security logs",
+          "detail": "I discussed 4624/4625 and LogonType 3/10. Actual source IP, workstation and authentication-package values were not retained."
+        },
+        {
+          "title": "Archive origin",
+          "detail": "Sysmon 15: Edge PID 1316; Downloads\\top-cats.zip:Zone.Identifier; ZoneId=3 and HostUrl present. I omit the temporary training-range URL from the public notebook."
+        },
+        {
+          "title": "Extraction evidence",
+          "detail": "Sysmon 11: Explorer PID 2788; TargetFilename C:\\Users\\Administrator\\Pictures\\best-cat.jpg.exe. Two Event 15 records for the same stream followed 31 ms apart; the later record named the source ZIP in ReferrerUrl."
+        },
+        {
+          "title": "Process creation",
+          "detail": "Sysmon 1: Image C:\\Users\\Administrator\\Pictures\\best-cat.jpg.exe, PID 5484, ProcessGuid {c5d2b969-d0fa-682c-2b05-000000001801}, 2025-05-20 18:59:06.910 UTC. Parent and hash fields were not retained."
+        },
+        {
+          "title": "USB chain",
+          "detail": "I reported Event 1 -> Event 11 (drop update.exe) -> Event 1 (update.exe launch) -> Event 11 (file on another USB). No raw USB event records or exact drive letters were supplied."
+        }
+      ],
+      "findings": [
+        {
+          "title": "Suspicious archive-delivered executable",
+          "evidence": "The source ZIP, extraction destination, Zone.Identifier referrer and subsequent process creation were observed in screenshots.",
+          "rootCause": "The scenario is consistent with a deceptive double-extension executable delivered in a downloaded archive.",
+          "impact": "Untrusted executable process created; subsequent network activity and full impact not retained.",
+          "remediation": "Preserve relevant logs and file hashes, investigate the process and its descendants, and isolate or contain the endpoint according to incident procedures.",
+          "validation": "Correlate Event 1, 11, 15 and 22/3 using paths, GUIDs and UTC timestamps; verify parent process and network evidence."
+        },
+        {
+          "title": "Suspected removable-media propagation",
+          "evidence": "My report describes a dropped update.exe, its execution and a later file creation on another USB.",
+          "rootCause": "The sequence is consistent with malware copying or creating files on removable media.",
+          "impact": "Potential spread to additional endpoints; execution on another endpoint is not established.",
+          "remediation": "Identify and contain affected removable media, scope other hosts, preserve files and logs, and review removable-media controls.",
+          "validation": "Verify source and destination paths, responsible ProcessGuid, file hashes and drive identity. Confirm later execution separately."
+        }
+      ],
+      "learnings": [
+        "I distinguish Security event ID (success/failure) from logon type (mechanism).",
+        "I understand that RDP with NLA can produce network and remote interactive logons, and that Type 3 is not unique to RDP.",
+        "I distinguish Image (responsible process) from TargetFilename (file acted on) in Sysmon 11 and 15.",
+        "I can use Event 15 ReferrerUrl to connect an extracted file with its source ZIP when that metadata exists.",
+        "I understand that a standalone EXE launch normally creates a process but not all malware needs a new process.",
+        "I can follow a process-to-file-to-process-to-file chain to investigate possible removable-media propagation.",
+        "I distinguish a file written to another USB from confirmed execution on another host."
+      ],
+      "difficulties": [
+        "I initially inferred extraction from Paint's CurrentDirectory rather than direct file evidence.",
+        "I needed guidance interpreting successive Zone.Identifier records.",
+        "I initially conflated malicious execution with creation of a new process.",
+        "The exact RDP records, phishing DNS domain, other phishing cases and raw USB event details were not retained; I will not invent them."
+      ],
+      "report": "## Result\nI completed Windows Threat Detection 1. I understand Event Viewer better and can reason about events as linked actions rather than isolated answers. I verified the phishing archive extraction and process creation from screenshots, with guidance. I independently described the USB investigation: an initial process created update.exe, the dropped EXE appeared in a subsequent process creation event, and a file was then created on another USB drive.\n\n## Evidence limits\nThe USB conclusion is based on my own account, not retained raw logs. I cannot claim confirmed infection of a second computer, a confirmed C2 connection, or independently verified mastery. I did not retain the domain answer or exact USB paths. I will capture these details and correlate ProcessGuids in future labs.",
+      "references": [
+        {
+          "label": "TryHackMe Windows Threat Detection 1",
+          "url": "https://tryhackme.com/room/windowsthreatdetection1"
+        },
+        {
+          "label": "Microsoft Sysmon",
+          "url": "https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon"
+        },
+        {
+          "label": "Microsoft Security Event 4624",
+          "url": "https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-4624"
+        }
+      ]
     }
   ],
   "guides": [
@@ -2252,9 +2408,10 @@
       "kind": "tools",
       "date": "2026-11-27",
       "summary": "Inspect saved and live Windows logs and filter events.",
-      "content": "I open saved EVTX files, inspect General and Details/XML views, and use Filter Current Log. XPath uses named Data fields, for example `*[System[EventID=4624] and EventData[Data[@Name='LogonType']='10']]`. Saved logs need not originate on my current machine.",
+      "content": "I open saved EVTX files, inspect General and Details/XML views, and use Filter Current Log. XPath uses named Data fields, for example `*[System[EventID=4624] and EventData[Data[@Name='LogonType']='10']]`. Saved logs need not originate on my current machine.\n\n## Windows Threat Detection 1\nI used Details/Friendly View to inspect Image, TargetFilename, ProcessId, ProcessGuid and Contents. I compared adjacent Event 15 records instead of assuming the first contained all metadata.",
       "sourceLabs": [
-        "tryhackme-windowsloggingforsoc"
+        "tryhackme-windowsloggingforsoc",
+        "tryhackme-windowsthreatdetection1"
       ],
       "tags": [
         "Windows",
@@ -2269,9 +2426,10 @@
       "kind": "tools",
       "date": "2026-11-27",
       "summary": "Endpoint telemetry for process, file and DNS investigations.",
-      "content": "I use event 1 for process creation, 3 for network connections when enabled, 11 for file creation/overwrite, 15 for named streams and 22 for DNS queries. I correlate ProcessGuid and timestamps rather than relying only on reusable PIDs.",
+      "content": "I use event 1 for process creation, 3 for network connections when enabled, 11 for file creation/overwrite, 15 for named streams and 22 for DNS queries. I correlate ProcessGuid and timestamps rather than relying only on reusable PIDs.\n\n## Windows Threat Detection 1\nI follow Event 1 (new process), 11 (file creation/overwrite), and another Event 1 (launch of the dropped executable), then subsequent file or network activity. In Event 11/15, Image is the actor and TargetFilename the object. Event 1 is not proof of maliciousness. Event 2 indicates a file creation timestamp change, not necessarily malicious timestomping.",
       "sourceLabs": [
-        "tryhackme-windowsloggingforsoc"
+        "tryhackme-windowsloggingforsoc",
+        "tryhackme-windowsthreatdetection1"
       ],
       "tags": [
         "Sysmon",
@@ -2285,9 +2443,10 @@
       "kind": "fundamentals",
       "date": "2026-11-27",
       "summary": "Correlate logons, account creation and group membership.",
-      "content": "I use 4624 with LogonType 10 for successful RemoteInteractive logons, 4720 for account creation, and 4732 for local group additions. Subject identifies the actor, Member the added account, and Group the destination. MemberSid can be compared with TargetSid in 4720 when the name is unavailable.",
+      "content": "I use 4624 with LogonType 10 for successful RemoteInteractive logons, 4720 for account creation, and 4732 for local group additions. Subject identifies the actor, Member the added account, and Group the destination. MemberSid can be compared with TargetSid in 4720 when the name is unavailable.\n\n## RDP and NLA\nI distinguish 4624 success from 4625 failure and Type 3 Network from Type 10 RemoteInteractive. With NLA, network authentication can precede interactive logon; failure at NLA prevents that connection reaching the interactive stage. Correct credentials do not guarantee RDP authorization. Workstation name can be absent depending on the authentication context and is not inherently trustworthy. Type 3 alone does not identify RDP.",
       "sourceLabs": [
-        "tryhackme-windowsloggingforsoc"
+        "tryhackme-windowsloggingforsoc",
+        "tryhackme-windowsthreatdetection1"
       ],
       "tags": [
         "SID",
@@ -2302,9 +2461,10 @@
       "kind": "fundamentals",
       "date": "2026-11-27",
       "summary": "Inspect download-origin metadata without confusing it with file contents.",
-      "content": "I inspect Sysmon event 15 for a filename ending in `:Zone.Identifier`. ZoneId=3 indicates the Internet zone; HostUrl and ReferrerUrl may be present. Multiple events may capture different versions of the stream. ZoneId alone cannot reveal a URL.",
+      "content": "I inspect Sysmon event 15 for a filename ending in `:Zone.Identifier`. ZoneId=3 indicates the Internet zone; HostUrl and ReferrerUrl may be present. Multiple events may capture different versions of the stream. ZoneId alone cannot reveal a URL.\n\n## Archive extraction\nI observed Explorer writing Zone.Identifier on best-cat.jpg.exe after extracting a downloaded ZIP. A second record 31 ms later contained ReferrerUrl pointing to the local top-cats.zip path. I use that metadata with Event 11 and timestamps to establish origin; it does not imply the file was extracted or launched twice.",
       "sourceLabs": [
-        "tryhackme-windowsloggingforsoc"
+        "tryhackme-windowsloggingforsoc",
+        "tryhackme-windowsthreatdetection1"
       ],
       "tags": [
         "NTFS",
@@ -2335,9 +2495,10 @@
       "kind": "methodology",
       "date": "2026-11-27",
       "summary": "Build a defensible timeline from endpoint evidence.",
-      "content": "I correlate account changes by SID and session identifiers, and executable activity by ProcessGuid, path and time. I separate file creation from download, DNS from network connections, and persistence artifacts from confirmed activation. I record missing evidence and distinguish historical saved logs from live endpoint state.",
+      "content": "I correlate account changes by SID and session identifiers, and executable activity by ProcessGuid, path and time. I separate file creation from download, DNS from network connections, and persistence artifacts from confirmed activation. I record missing evidence and distinguish historical saved logs from live endpoint state.\n\n## Initial access and USB propagation\nI reconstruct a chain from a process's Image and ProcessGuid to file creation TargetFilename, then a subsequent process launch of that file and later writes to another drive. I verify parent fields, hashes and drive identity where available. A copied file is not proof of execution on a second machine.",
       "sourceLabs": [
-        "tryhackme-windowsloggingforsoc"
+        "tryhackme-windowsloggingforsoc",
+        "tryhackme-windowsthreatdetection1"
       ],
       "tags": [
         "SOC",
@@ -2364,6 +2525,27 @@
       "conditions": "Shortcut must be processed at logon and its target must be reachable or executable.",
       "validation": "File creation observed; shortcut contents and activation unverified.",
       "impact": "Potential repeated execution or external resource access at user logon.",
+      "tools": [
+        "tool-sysmon",
+        "tool-event-viewer"
+      ]
+    },
+    {
+      "id": "foundation-windows-program-process",
+      "title": "Windows programs, processes and code execution",
+      "category": "Fundamentals",
+      "kind": "fundamentals",
+      "date": "2026-11-28",
+      "summary": "Distinguish a file on disk, a newly created process and code executing inside an existing process.",
+      "content": "I observed best-cat.jpg.exe first as a TargetFilename in Event 11 and later as Image in Event 1 with PID 5484. A file does not acquire a process ID simply by being downloaded or extracted. Launching a standalone executable normally creates a process. Malicious code can also run inside an existing process (such as a macro or DLL) or in kernel context; therefore lack of a new suspicious process does not prove absence of malicious activity.",
+      "sourceLabs": [
+        "tryhackme-windowsthreatdetection1"
+      ],
+      "tags": [
+        "Windows",
+        "processes",
+        "execution"
+      ],
       "tools": [
         "tool-sysmon",
         "tool-event-viewer"
